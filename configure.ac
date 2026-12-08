@@ -29,18 +29,11 @@ AC_ARG_WITH([syslog],
     [with_syslog=no])
 AM_CONDITIONAL([USE_SYSLOG], [test "x${with_syslog}" = "xyes"])
 
-AC_ARG_WITH([automotive],
-    AS_HELP_STRING([use automotive (default is no)]),
-    [with_automotive=$withval],
-    [with_automotive=no])
-AM_CONDITIONAL([AUTOMOTIVE], [test "x${with_automotive}" = "xyes"])
-
-# Define custom libdir for snd_parser when automotive is enabled
-if test "x${with_automotive}" = "xyes"; then
-    SND_PARSER_LIBDIR="${prefix}/lib/ar"
-else
-    SND_PARSER_LIBDIR="${libdir}/"
-fi
+AC_ARG_WITH([snd-parser-libdir],
+    AS_HELP_STRING([--with-snd-parser-libdir=DIR],
+        [directory for platform-specific libsndparser.so (default: /usr/lib)]),
+    [SND_PARSER_LIBDIR="${withval}"],
+    [SND_PARSER_LIBDIR="/usr/lib"])
 AC_SUBST([SND_PARSER_LIBDIR])
 
 AC_ARG_WITH([audio-log-util-bridge],
