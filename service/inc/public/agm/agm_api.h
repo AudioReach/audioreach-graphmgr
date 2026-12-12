@@ -400,7 +400,7 @@ struct agm_session_config {
     enum direction dir;        /**< TX or RX */
     enum agm_session_mode sess_mode;  /**< indicates mode of agm sesison, non-tunnel, or hostless */
     uint32_t start_threshold;  /**< start_threshold: number of buffers * buffer size */
-    uint32_t stop_threshold;   /**< stop_th6reshold: number of buffers * buffer size */
+    uint32_t stop_threshold;   /**< stop_threshold: number of buffers * buffer size */
     union agm_session_codec codec; /**< codec configuration */
     enum agm_data_mode data_mode; /**< compress format ID */
     uint32_t sess_flags; /**< pass session specific flags e.g enable inband SRCM event*/
