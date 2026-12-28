@@ -1038,6 +1038,7 @@ static int session_prepare(struct session_obj *sess_obj)
                 AGM_LOGE("Error:%d could not find aif node\n", ret);
                 goto done;
             }
+            if (aif_obj->state < AIF_OPENED) continue;
             ret = session_apply_aif_device_params(sess_obj, aif_obj->dev_obj);
             if (ret)
                 goto done;
@@ -2067,6 +2068,12 @@ int session_obj_sess_aif_connect(struct session_obj *sess_obj,
     uint32_t opened_count = 0;
 
     pthread_mutex_lock(&sess_obj->lock);
+    if (!aif_state && !aif_obj_get_from_pool(sess_obj, aif_id)) {
+        AGM_LOGE("AIF %d not connected to sess_id:%d\n", aif_id, sess_obj->sess_id);
+        ret = -EALREADY;
+        goto done;
+    }
+
     ret = aif_obj_get(sess_obj, aif_id, &aif_obj);
     if (ret) {
         AGM_LOGE("Error obtaining aif object with sess_id:%d,  aif id:%d\n",
