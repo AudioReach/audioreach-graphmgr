@@ -32,6 +32,7 @@
 **/
 
 #define LOG_TAG "PLUGIN: AGMIO"
+#include <stdint.h>
 #include <stdio.h>
 #include <sys/poll.h>
 
@@ -67,6 +68,7 @@ struct agmio_priv {
     struct agm_session_config *session_config;
     unsigned int period_size;
     size_t frame_size;
+    size_t bytes_written;
     unsigned int state;
     snd_pcm_uframes_t hw_pointer;
     snd_pcm_uframes_t boundary;
@@ -175,10 +177,31 @@ static snd_pcm_sframes_t agm_io_transfer(snd_pcm_ioplug_t * io,
 
     count = size * pcm->frame_size;
 
-    if (io->stream == SND_PCM_STREAM_PLAYBACK)
+    if (io->stream == SND_PCM_STREAM_PLAYBACK) {
         ret = agm_session_write(handle, buf, &count);
-    else
+        if (!ret && pcm->state == AGM_IO_STATE_PREPARED &&
+            pcm->session_config->start_threshold > 0 &&
+            pcm->session_config->start_threshold < UINT32_MAX) {
+            if (pcm->bytes_written >= pcm->session_config->start_threshold ||
+                count >= pcm->session_config->start_threshold -
+                         pcm->bytes_written) {
+                AGM_LOGD("%s: playback start threshold %u bytes reached "
+                         "after plugin-counted %zu + %zu bytes\n",
+                         __func__, pcm->session_config->start_threshold,
+                         pcm->bytes_written, count);
+                pcm->state = AGM_IO_STATE_RUNNING;
+                pcm->bytes_written = 0;
+            } else {
+                pcm->bytes_written += count;
+                AGM_LOGD("%s: playback wrote %zu bytes; start threshold "
+                         "progress %zu/%u bytes\n",
+                         __func__, count, pcm->bytes_written,
+                         pcm->session_config->start_threshold);
+            }
+        }
+    } else {
         ret = agm_session_read(handle, buf, &count);
+    }
 
     if (ret == 0) {
         ret = snd_pcm_bytes_to_frames(io->pcm, count);
@@ -250,6 +273,26 @@ static int agm_io_hw_params(snd_pcm_ioplug_t * io,
     return ret;
 }
 
+/*
+ * Convert an ALSA frame count to bytes for agm_session_config,
+ * which documents its thresholds in bytes.
+ * Saturate at UINT32_MAX: clients commonly pass the ALSA boundary
+ * (a very large frame count) to disable a threshold.
+ */
+static uint32_t agm_io_frames_to_bytes(struct agmio_priv *pcm,
+                                       snd_pcm_uframes_t frames)
+{
+    uint64_t frame_bytes = pcm->frame_size;
+
+    if (frames == 0 || frame_bytes == 0)
+        return 0;
+
+    if ((uint64_t)frames > UINT32_MAX / frame_bytes)
+        return UINT32_MAX;
+
+    return (uint32_t)((uint64_t)frames * frame_bytes);
+}
+
 static int agm_io_sw_params(snd_pcm_ioplug_t *io, snd_pcm_sw_params_t *params)
 {
     struct agmio_priv *pcm = io->private_data;
@@ -271,7 +314,9 @@ static int agm_io_sw_params(snd_pcm_ioplug_t *io, snd_pcm_sw_params_t *params)
     snd_pcm_sw_params_get_start_threshold(params, &start_threshold);
     snd_pcm_sw_params_get_stop_threshold(params, &stop_threshold);
     snd_pcm_sw_params_get_boundary(params, &pcm->boundary);
-    session_config->start_threshold = (uint32_t)start_threshold;
+    /* ALSA thresholds are in frames, AGM expects bytes */
+    session_config->start_threshold =
+            agm_io_frames_to_bytes(pcm, start_threshold);
     session_config->stop_threshold = (uint32_t)stop_threshold;
     ret = agm_session_set_config(pcm->handle, session_config,
                                  pcm->media_config, pcm->buffer_config);
