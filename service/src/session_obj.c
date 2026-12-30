@@ -1143,8 +1143,7 @@ static int session_start(struct session_obj *sess_obj)
 
         pthread_mutex_lock(&hwep_lock);
 
-        //For Slimbus/CP EP - First configure the slave ports via device_prepare/start
-        //and then start the master side via graph_start.
+        //For SLIMBUS/CP/DISPLAY_PORT EPs, configure devices before graph_start.
         list_for_each(node, &sess_obj->aif_pool) {
             aif_obj = node_to_item(node, struct aif, node);
             if (!aif_obj) {
@@ -1181,6 +1180,34 @@ static int session_start(struct session_obj *sess_obj)
                 }
             }
         }
+
+        list_for_each(node, &sess_obj->aif_pool) {
+            aif_obj = node_to_item(node, struct aif, node);
+            if (!aif_obj || !aif_obj->dev_obj) {
+                AGM_LOGE("Error:%d could not find aif device\n", ret);
+                goto device_stop;
+            }
+
+            if (!aif_obj->dev_obj->codec_prepare_early)
+                continue;
+
+            if ((aif_obj->dev_obj->hw_ep_info.intf == SLIMBUS) ||
+                (aif_obj->dev_obj->hw_ep_info.intf == BTFM_PROXY) ||
+                (aif_obj->dev_obj->hw_ep_info.intf == DISPLAY_PORT))
+                continue;
+
+            if (aif_obj->state == AIF_OPENED || aif_obj->state == AIF_STOPPED) {
+                agm_trace_begin("device_prepare");
+                ret = device_prepare(aif_obj->dev_obj);
+                agm_trace_end();
+                if (ret) {
+                    AGM_LOGE("Error:%d preparing device\n", ret);
+                    goto device_stop;
+                }
+                aif_obj->state = AIF_PREPARED;
+            }
+        }
+
         agm_trace_begin("graph_start");
         ret = graph_start(sess_obj->graph);
         agm_trace_end();
@@ -1204,7 +1231,8 @@ static int session_start(struct session_obj *sess_obj)
                 continue;
             }
 
-            if (aif_obj->state == AIF_OPENED || aif_obj->state == AIF_STOPPED) {
+            if (!aif_obj->dev_obj->codec_prepare_early &&
+                (aif_obj->state == AIF_OPENED || aif_obj->state == AIF_STOPPED)) {
                 agm_trace_begin("device_prepare");
                 ret = device_prepare(aif_obj->dev_obj);
                 agm_trace_end();

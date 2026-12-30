@@ -618,6 +618,17 @@ int agm_deinit();
 int agm_aif_set_media_config(uint32_t aif_id,
                              struct agm_media_config *media_config);
 
+/**
+  * \brief Mark a backend AIF so device_prepare runs before graph_start.
+  *        This is intended for codec-master I2S bridges whose codec DAI
+  *        prepare must complete before the LPASS DMA starts.
+  *
+  * \param[in] aif_id - AGM AIF/backend PCM device id
+  *
+  * \return 0 on success, error code otherwise
+  */
+int agm_aif_set_codec_prepare_early(uint32_t aif_id);
+
 
  /**
   * \brief Set metadata for an audio interface.

@@ -330,6 +330,23 @@ done:
     return ret;
 }
 
+int agm_aif_set_codec_prepare_early(uint32_t aif_id)
+{
+    struct device_obj *obj = NULL;
+    int ret = 0;
+
+    ret = device_get_obj(aif_id, &obj);
+    if (ret || !obj) {
+        AGM_LOGE("Error:%d, retrieving device obj with aif_id=%u\n",
+                 ret, aif_id);
+        return ret ? ret : -EINVAL;
+    }
+
+    obj->codec_prepare_early = true;
+
+    return 0;
+}
+
 int agm_aif_group_set_media_config(uint32_t aif_group_id,
                   struct agm_group_media_config *media_config)
 {

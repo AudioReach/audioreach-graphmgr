@@ -77,6 +77,7 @@ enum {
     BE_CTL_NAME_MEDIA_CONFIG = 0,
     BE_CTL_NAME_METADATA,
     BE_CTL_NAME_SET_PARAM,
+    BE_CTL_NAME_CODEC_PREPARE_EARLY,
 };
 
 /* strings should be at the index as per the #defines */
@@ -84,6 +85,7 @@ static char *amp_be_ctl_name_extn[] = {
     "rate ch fmt",
     "metadata",
     "setParam",
+    "prepEarly",
 };
 
 enum {
@@ -995,6 +997,25 @@ static int amp_be_set_param_put(struct mixer_plugin *plugin __unused,
     return ret;
 }
 
+static int amp_be_codec_prepare_early_get(struct mixer_plugin *plugin __unused,
+                struct snd_control *ctl __unused,
+                struct snd_ctl_elem_value *ev __unused)
+{
+    return 0;
+}
+
+static int amp_be_codec_prepare_early_put(struct mixer_plugin *plugin __unused,
+                struct snd_control *ctl, struct snd_ctl_elem_value *ev)
+{
+    uint32_t audio_intf_id = ctl->private_value;
+    bool enable = !!ev->value.integer.value[0];
+
+    if (enable)
+        return agm_aif_set_codec_prepare_early(audio_intf_id);
+
+    return 0;
+}
+
 static int amp_be_metadata_get(struct mixer_plugin *plugin __unused,
                 struct snd_control *ctl __unused, struct snd_ctl_tlv *tlv __unused)
 {
@@ -1794,6 +1815,9 @@ static struct snd_value_int group_media_fmt_int =
 static struct snd_value_int flush_param_int =
     SND_VALUE_INTEGER(1, 0, 1, 1);
 
+static struct snd_value_int codec_prepare_early_int =
+    SND_VALUE_INTEGER(1, 0, 1, 1);
+
 static struct snd_value_tlv_bytes be_setparam_bytes =
     SND_VALUE_TLV_BYTES(64 * 1024, amp_be_set_param_get, amp_be_set_param_put);
 
@@ -2101,6 +2125,18 @@ static void amp_create_be_set_param_ctl(struct amp_priv *amp_priv,
                 pval, pdata);
 }
 
+static void amp_create_codec_prepare_early_ctl(struct amp_priv *amp_priv,
+                char *be_name, int ctl_idx, int pval, void *pdata)
+{
+    struct snd_control *ctl = AMP_PRIV_GET_CTL_PTR(amp_priv, ctl_idx);
+    char *ctl_name = AMP_PRIV_GET_CTL_NAME_PTR(amp_priv, ctl_idx);
+
+    snprintf(ctl_name, AIF_NAME_MAX_LEN + 16, "%s %s",
+             be_name, amp_be_ctl_name_extn[BE_CTL_NAME_CODEC_PREPARE_EARLY]);
+    INIT_SND_CONTROL_INTEGER(ctl, ctl_name, amp_be_codec_prepare_early_get,
+             amp_be_codec_prepare_early_put, codec_prepare_early_int, pval, pdata);
+}
+
 static int amp_form_be_ctls(struct amp_priv *amp_priv, int ctl_idx, int ctl_cnt __unused)
 {
     struct amp_dev_info *rx_adi = &amp_priv->rx_be_devs;
@@ -2117,6 +2153,9 @@ static int amp_form_be_ctls(struct amp_priv *amp_priv, int ctl_idx, int ctl_cnt 
         amp_create_be_set_param_ctl(amp_priv, rx_adi->names[i], ctl_idx,
                                 rx_adi->idx_arr[i], rx_adi);
         ctl_idx++;
+        amp_create_codec_prepare_early_ctl(amp_priv, rx_adi->names[i], ctl_idx,
+                                 rx_adi->idx_arr[i], rx_adi);
+        ctl_idx++;
     }
 
     for (i = 1; i < tx_adi->count; i++) {
@@ -2128,6 +2167,9 @@ static int amp_form_be_ctls(struct amp_priv *amp_priv, int ctl_idx, int ctl_cnt 
         ctl_idx++;
         amp_create_be_set_param_ctl(amp_priv, tx_adi->names[i], ctl_idx,
                                 tx_adi->idx_arr[i], tx_adi);
+        ctl_idx++;
+        amp_create_codec_prepare_early_ctl(amp_priv, tx_adi->names[i], ctl_idx,
+                                 tx_adi->idx_arr[i], tx_adi);
         ctl_idx++;
     }
 
