@@ -1013,6 +1013,17 @@ static void agm_compress_set_nonblock(void *data, int nonblock)
     priv->nonblocking = !!nonblock;
 }
 
+static bool agm_compress_poll_ready(struct agm_compress_priv *priv)
+{
+    bool ready;
+
+    pthread_mutex_lock(&priv->lock);
+    ready = priv->bytes_avail >= (int64_t)priv->buffer_config.size;
+    pthread_mutex_unlock(&priv->lock);
+
+    return ready;
+}
+
 static int agm_compress_poll(struct agm_compress_priv *priv,
                              int timeout)
 {
@@ -1029,9 +1040,10 @@ static int agm_compress_poll(struct agm_compress_priv *priv,
     /* Unblock poll wait if avail bytes to write/read is more than one fragment */
     pthread_mutex_lock(&priv->poll_lock);
     /* If timeout is -1 then its infinite wait */
-    if (timeout < 0)
-        ret = pthread_cond_wait(&priv->poll_cond, &priv->poll_lock);
-    else
+    if (timeout < 0) {
+        if (!agm_compress_poll_ready(priv))
+            ret = pthread_cond_wait(&priv->poll_cond, &priv->poll_lock);
+    } else
         ret = pthread_cond_timedwait(&priv->poll_cond, &priv->poll_lock, &poll_ts);
 
     if (priv->internal_unblock_write) {
